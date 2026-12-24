@@ -349,6 +349,23 @@ document.addEventListener('keydown', function (e) {
 });
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && S.user && !N && !S.edit) refresh(); });
 
+// ---------- house font ----------
+// Neuzeit comes from the Apps Script backend, only with a valid personal key, and is kept on the phone after that.
+var FONT_KEY = 'pl-font-v1';
+function useFont(f) {
+  if (!f || !window.FontFace || !document.fonts) return;
+  [['book', '400'], ['heavy', '700']].forEach(function (x) {
+    if (!f[x[0]]) return;
+    new FontFace('Neuzeit', 'url(data:font/otf;base64,' + f[x[0]] + ')', { weight: x[1] }).load()
+      .then(function (l) { document.fonts.add(l); }).catch(function () {});
+  });
+}
+function cachedFont() { try { return JSON.parse(localStorage.getItem(FONT_KEY) || 'null'); } catch (e) { return null; } }
+function loadFont() {
+  if (cachedFont()) return;
+  rpc('font').then(function (f) { try { localStorage.setItem(FONT_KEY, JSON.stringify(f)); } catch (e) {} useFont(f); }).catch(function () {});
+}
+
 // ---------- start ----------
 function gate(title, text) { $('main').innerHTML = '<div class="gate"><b>' + esc(title) + '</b>' + esc(text) + '</div>'; }
 function start() {
@@ -360,14 +377,15 @@ function start() {
   if (u.searchParams.get('k') !== S.k) { u.searchParams.set('k', S.k); history.replaceState(null, '', u.toString()); }
   CK = 'pl-today-' + S.k.slice(0, 8);
   var full = $('fullapp'); if (full) full.href = EXEC + '?k=' + encodeURIComponent(S.k);
+  useFont(cachedFont());
   var c = cacheGet();
   if (c) { S.db = c.db; S.user = c.user; S.today = c.today; S.who = c.user.name; render(); }
   syncing(true);
   post({ a: 'boot', k: S.k, s: S.token }).then(function (j) {
     S.user = j.boot.user; S.token = j.boot.token || ''; if (!S.who) S.who = S.user.name;
-    $('uname').textContent = 'Signed in as ' + S.user.name + ' \u00b7 v4';
+    $('uname').textContent = 'Signed in as ' + S.user.name + ' \u00b7 v5';
     return rpc('load');
-  }).then(function (res) { syncing(false); apply(res); })
+  }).then(function (res) { syncing(false); apply(res); loadFont(); })
     .catch(function (e) {
       syncing(false);
       if (/not valid/i.test(e.message)) { try { localStorage.removeItem('pl-k'); } catch (x) {} }
