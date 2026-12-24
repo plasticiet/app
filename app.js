@@ -154,7 +154,7 @@ function editBlock(r, model, key) {
     (ev ? '' : '<input id="ede" value="' + esc(E.note !== undefined ? E.note : (r.description || '')) + '" placeholder="note">') +
     '<div class="dt"><label class="fld"><small>Date</small><b>' + short(date) + '</b><input type="date" id="edd" value="' + esc(date) + '"></label>' +
     (ev ? '<label class="fld"><small>Time</small><b>' + (tm || '—') + '</b><input type="time" id="edtime" step="300" value="' + esc(tm) + '"></label>' : '') +
-    (date ? '<button class="nod" data-bl="1">Backlog</button>' : '') + '</div>' +
+    '<button class="nod" data-bl="1">Backlog</button></div>' +
     '<div class="eo"><span>Give to</span>' + giveTo + '</div>' +
     '<div class="eb"><button data-del="1" class="del">Delete</button><button data-done="1">Done</button></div></div>';
 }
@@ -197,7 +197,7 @@ function renderNew() {
     '<input id="nt" placeholder="' + (N.type === 'appt' ? 'What, with whom' : 'What needs to happen') + '" value="' + esc(N.t) + '" enterkeyhint="done">' +
     '<div class="dt"><label class="fld"><small>Date</small><b>' + short(N.date) + '</b><input type="date" id="nd" value="' + N.date + '"></label>' +
     (N.type === 'appt' ? '<label class="fld"><small>Time</small><b>' + (N.time || '—') + '</b><input type="time" id="ntm" step="300" value="' + N.time + '"></label>' : '') +
-    (N.date ? '<button class="nod" data-nnd="1">Backlog</button>' : '') + '</div>' +
+    '<button class="nod" data-nnd="1">Backlog</button></div>' +
     '<div class="eo"><span>' + (N.type === 'appt' ? 'Who (one or more)' : 'For') + '</span>' + who + '</div>' +
     '<div class="eb"><span></span><button class="go" data-nadd="1">Add</button></div>';
 }
@@ -260,8 +260,8 @@ document.addEventListener('click', function (e) {
     }
   }
 }, true);
-// Date and time pickers: iOS sends a change for every turn of the wheel, so only the label is updated
-// while the picker is open; the rest is redrawn once it closes.
+// Date and time pickers: iOS sends a change for every turn of the wheel and may move focus while the
+// picker is open, so the screen is never redrawn here: only the label next to the field changes.
 function pickVal(e) {
   var id = e.target.id, v = e.target.value, lab = e.target.previousElementSibling;
   if (N && id === 'nd') N.date = v;
@@ -274,10 +274,6 @@ function pickVal(e) {
 }
 document.addEventListener('input', pickVal);
 document.addEventListener('change', pickVal);
-document.addEventListener('focusout', function (e) {
-  if (!pickVal(e)) return;
-  setTimeout(function () { if (N) { keepN(); renderNew(); } else if (S.edit) { keepEdit(); render(); } }, 0);
-});
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter') return;
   if (N && e.target.id === 'nt') { e.preventDefault(); addNew(); }
@@ -301,7 +297,7 @@ function start() {
   syncing(true);
   post({ a: 'boot', k: S.k, s: S.token }).then(function (j) {
     S.user = j.boot.user; S.token = j.boot.token || ''; if (!S.who) S.who = S.user.name;
-    $('uname').textContent = 'Signed in as ' + S.user.name;
+    $('uname').textContent = 'Signed in as ' + S.user.name + ' \u00b7 v3';
     return rpc('load');
   }).then(function (res) { syncing(false); apply(res); })
     .catch(function (e) {
