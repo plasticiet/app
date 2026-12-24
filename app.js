@@ -260,12 +260,23 @@ document.addEventListener('click', function (e) {
     }
   }
 }, true);
-document.addEventListener('change', function (e) {
-  var id = e.target.id;
-  if (N && id === 'nd') { keepN(); N.date = e.target.value; renderNew(); }
-  if (N && id === 'ntm') { keepN(); N.time = e.target.value; renderNew(); }
-  if (S.edit && id === 'edd') { keepEdit(); S.edit.date = e.target.value; render(); }
-  if (S.edit && id === 'edtime') { keepEdit(); S.edit.time = e.target.value; render(); }
+// Date and time pickers: iOS sends a change for every turn of the wheel, so only the label is updated
+// while the picker is open; the rest is redrawn once it closes.
+function pickVal(e) {
+  var id = e.target.id, v = e.target.value, lab = e.target.previousElementSibling;
+  if (N && id === 'nd') N.date = v;
+  else if (N && id === 'ntm') N.time = v;
+  else if (S.edit && id === 'edd') S.edit.date = v;
+  else if (S.edit && id === 'edtime') S.edit.time = v;
+  else return false;
+  if (lab) lab.textContent = /date/.test(e.target.type) ? short(v) : (v || '\u2014');
+  return true;
+}
+document.addEventListener('input', pickVal);
+document.addEventListener('change', pickVal);
+document.addEventListener('focusout', function (e) {
+  if (!pickVal(e)) return;
+  setTimeout(function () { if (N) { keepN(); renderNew(); } else if (S.edit) { keepEdit(); render(); } }, 0);
 });
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter') return;
@@ -295,6 +306,7 @@ function start() {
   }).then(function (res) { syncing(false); apply(res); })
     .catch(function (e) {
       syncing(false);
+      if (/not valid/i.test(e.message)) { try { localStorage.removeItem('pl-k'); } catch (x) {} }
       if (!S.db) gate(/not valid/i.test(e.message) ? 'This link does not work' : 'Could not load', e.message);
       else toast(navigator.onLine ? e.message : 'Offline: showing the last known data');
     });
