@@ -88,3 +88,22 @@ body.syncing::after{content:'';position:fixed;left:0;right:0;top:0;height:1px;ba
 .toast.on{opacity:1}
 .gate{margin-top:80px;font-size:17px;line-height:1.45;color:#9b9893}
 .gate b{display:block;color:#1a1a1a;font-weight:400;margin-bottom:8px}
+.date .w b{font-weight:700}
+.ch{font-weight:700;font-size:15px}
+.ch .r{font-weight:400}
+.sec{font-weight:700;color:#9b9893}
+.typ button.on{font-weight:700}
+.mt .tt span{font-weight:400}
+.tk .tt,.mt .tt{font-size:15px}
+.tk,.mt{padding-top:7px;padding-bottom:7px}
+.tk.done .tt span{color:#c4c1bb}
+.plus{font-weight:700}
+.add{display:flex;gap:12px;padding:7px 0;font-size:15px;align-items:baseline}
+.add i{width:14px;flex:none}
+.add input{flex:1;font:inherit;font-size:16px;border:0;background:none;outline:none;color:#1a1a1a;padding:0;border-radius:0}
+.add input::placeholder{color:#c4c1bb}
+.who,.menu{font-weight:400;color:#1a1a1a;font-size:13px;border-bottom:1px solid #1a1a1a;padding-bottom:1px}
+.addm{width:100%;color:#c4c1bb;font-size:15px;text-align:left}
+.ed .cx{color:#9b9893}
+.addm span{font-size:19px;line-height:1;color:#9b9893}
+.add input::placeholder{color:#9b9893;font-size:19px;opacity:1}

@@ -108,7 +108,7 @@ function render() {
   $('dw').innerHTML = '<b>' + WD[td.getUTCDay()] + '</b>' + MO[td.getUTCMonth()];
   $('who').textContent = S.who;
   var x = bucket(S.who);
-  if (!Object.keys(S.openSet).length) S.openSet[S.today] = 1;
+  if (!S.openInit) { S.openSet[S.today] = 1; S.openInit = true; }
   $('cards').innerHTML = x.days.map(function (d) {
     var key = d.key, l = x.b[key], isOpen = !!S.openSet[key];
     var open = l.tasks.filter(function (t) { return !t.done; }).length;
@@ -117,12 +117,9 @@ function render() {
         .map(function (t) { return '<span>' + (/^deadline/i.test(t.r.name) ? '' : 'Deadline ') + esc(t.r.name) + '</span>'; })).join('');
     var body = '';
     if (isOpen) {
-      var rows = '';
-      if (l.events.length) rows += '<div class="sec">Agenda</div>' + l.events.map(function (e) { return evRow(e, key); }).join('');
-      if (l.events.length && l.tasks.length) rows += '<div class="sec">To do</div>';
-      rows += l.tasks.map(function (t) { return taskRow(t, key); }).join('');
-      if (!l.events.length && !l.tasks.length) rows = '<div class="empty">Nothing planned</div>';
-      body = rows;
+      var rows = '<div class="sec">Agenda</div>' + l.events.map(function (e) { return evRow(e, key); }).join('') + agendaAdd(key) +
+        '<div class="sec">To do</div>' + l.tasks.map(function (t) { return taskRow(t, key); }).join('');
+      body = rows + '<label class="add"><i></i><input data-add="' + key + '" placeholder="+" enterkeyhint="done" autocomplete="off"></label>';
     }
     return '<div class="card' + (isOpen ? ' isopen' : '') + '"><button class="ch" data-day="' + key + '">' + d.label +
       '<span class="r">' + (notes ? '<span class="notes">' + notes + '</span>' : '') + '<span class="c">' + (open + l.events.length || '') + '</span></span></button>' +
@@ -133,6 +130,26 @@ function render() {
     return '<button data-p="' + esc(p) + '" class="' + (p === S.who ? 'on' : '') + '">' + esc(p) + '<span>' + n + '</span></button>';
   }).join('');
   var e = $('edt'); if (e && S.edit && S.edit.focus) { e.focus(); S.edit.focus = false; }
+}
+// Add an appointment straight on a day: time and people, the date is the day itself.
+function agendaAdd(key) {
+  var Q = S.qa;
+  if (!Q || Q.key !== key) return '<button class="add addm" data-qa="' + key + '"><i></i><span>+</span></button>';
+  var who = people().map(function (x) { return '<button data-qw="' + esc(x) + '" class="' + (Q.many.indexOf(x) > -1 ? 'on' : '') + '">' + esc(x) + '</button>'; }).join('');
+  return '<div class="ed"><input id="qat" placeholder="What, with whom" value="' + esc(Q.t) + '" enterkeyhint="done" autocomplete="off">' +
+    '<div class="dt"><label class="fld"><small>Time</small><b>' + (Q.time || '\u2014') + '</b><input type="time" id="qatm" step="300" value="' + esc(Q.time) + '"></label></div>' +
+    '<div class="eo"><span>Who</span>' + who + '</div>' +
+    '<div class="eb"><button data-qcx="1" class="cx">Cancel</button><button data-qadd="1">Add</button></div></div>';
+}
+function keepQ() { var f = $('qat'); if (f && S.qa) S.qa.t = f.value; }
+function qaAdd() {
+  keepQ(); var Q = S.qa; if (!Q.t.trim()) { $('qat').focus(); return; }
+  var d = Q.key === 'backlog' ? '' : Q.key, ch = [];
+  Q.many.forEach(function (p) {
+    var oth = Q.many.filter(function (q) { return q !== p; });
+    ch.push({ model: 'calendar.event', row: { id: newId('event'), name: Q.t.trim(), start_date: d, x_time: Q.time || '', user_id: p, 'partner_id/id': '', description: oth.length ? 'with ' + oth.join(', ') : '' } });
+  });
+  S.qa = null; save(ch, 'Added');
 }
 function evRow(e, key) {
   var r = e.r;
@@ -149,14 +166,34 @@ function editBlock(r, model, key) {
   var E = S.edit, ev = model === 'calendar.event';
   var date = E.date !== undefined ? E.date : (ev ? r.start_date : (r.x_planned_date || r.date_deadline || ''));
   var tm = E.time !== undefined ? E.time : (r.x_time || '');
-  var giveTo = people().filter(function (p) { return p !== r.user_id; }).map(function (p) { return '<button data-give="' + esc(p) + '" class="' + (E.give === p ? 'on' : '') + '">' + esc(p) + '</button>'; }).join('');
+  if (!E.who) E.who = ev ? [r.user_id].concat(withList(r)) : [r.user_id];
+  var giveTo = people().map(function (p) { return '<button data-who="' + esc(p) + '" class="' + (E.who.indexOf(p) > -1 ? 'on' : '') + '">' + esc(p) + '</button>'; }).join('');
   return '<div class="ed"><input id="edt" value="' + esc(E.txt !== undefined ? E.txt : r.name) + '">' +
     (ev ? '' : '<input id="ede" value="' + esc(E.note !== undefined ? E.note : (r.description || '')) + '" placeholder="note">') +
     '<div class="dt"><label class="fld"><small>Date</small><b>' + short(date) + '</b><input type="date" id="edd" value="' + esc(date) + '"></label>' +
     (ev ? '<label class="fld"><small>Time</small><b>' + (tm || '—') + '</b><input type="time" id="edtime" step="300" value="' + esc(tm) + '"></label>' : '') +
     '<button class="nod" data-bl="1">Backlog</button></div>' +
-    '<div class="eo"><span>Give to</span>' + giveTo + '</div>' +
+    '<div class="eo"><span>Who</span>' + giveTo + '</div>' +
     '<div class="eb"><button data-del="1" class="del">Delete</button><button data-done="1">Done</button></div></div>';
+}
+// A shared appointment is one calendar.event per person, each with 'with A, B' in its description.
+function withList(r) { var m = /^with (.*)$/i.exec(String(r.description || '').split('\n')[0]); return m ? m[1].split(/,\s*/).filter(Boolean) : []; }
+function copiesOf(r) {
+  var w = withList(r);
+  return T('calendar.event').filter(function (x) { return x.id !== r.id && w.indexOf(x.user_id) > -1 && x.name === r.name && x.start_date === r.start_date && String(x.x_time || '') === String(r.x_time || ''); });
+}
+// Who is in an appointment: every chosen person keeps or gets their own copy; people taken off lose theirs.
+function finishGroup(orig, r, who) {
+  var ch = [], group = [orig].concat(copiesOf(orig));
+  function desc(p) { var o = who.filter(function (q) { return q !== p; }); return o.length ? 'with ' + o.join(', ') : ''; }
+  who.forEach(function (p) {
+    var c = group.filter(function (x) { return x.user_id === p; })[0];
+    c = c ? clone(c) : { id: newId('event'), user_id: p, 'partner_id/id': '' };
+    c.name = r.name; c.start_date = r.start_date; c.x_time = r.x_time || ''; c.description = desc(p);
+    ch.push({ model: 'calendar.event', row: c });
+  });
+  group.forEach(function (x) { if (who.indexOf(x.user_id) < 0) { var d = clone(x); d.start_date = '1900-01-01'; d.name = '[deleted] ' + d.name; ch.push({ model: 'calendar.event', row: d }); } });
+  return ch;
 }
 function keepEdit() { var a = $('edt'), b = $('ede'); if (a) S.edit.txt = a.value; if (b) S.edit.note = b.value; }
 function findRow(model, id) { return T(model).filter(function (r) { return r.id === id; })[0]; }
@@ -173,10 +210,17 @@ function finishEdit() {
     else { set('x_planned_date', ''); set('date_deadline', ''); }
   }
   if (ev && E.time !== undefined) set('x_time', E.time);
-  if (E.give) set('user_id', E.give);
   S.edit = null;
-  if (!changed) { render(); return; }
-  save([{ model: E.model, row: r }], E.give ? 'Given to ' + E.give : 'Saved');
+  var orig = findRow(E.model, E.id), whoNow = ev ? [orig.user_id].concat(withList(orig)) : [orig.user_id];
+  var whoSame = whoNow.slice().sort().join(',') === E.who.slice().sort().join(',');
+  if (!changed && whoSame) { render(); return; }
+  if (ev) { save(finishGroup(orig, r, E.who), 'Saved'); return; }
+  // A task belongs to one person: it stays with its owner if still chosen, else moves; each extra person gets their own copy.
+  var ch = [];
+  if (E.who.indexOf(r.user_id) < 0) r.user_id = E.who[0];
+  ch.push({ model: 'project.task', row: r });
+  E.who.forEach(function (p) { if (p !== r.user_id) { var c = clone(r); c.id = newId('task'); c.user_id = p; ch.push({ model: 'project.task', row: c }); } });
+  save(ch, whoSame ? 'Saved' : 'Saved for ' + E.who.join(', '));
 }
 function nextOccurrence(t) {
   var day = { MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5 }[(t.x_recurrence || '').split(':')[1]];
@@ -190,7 +234,7 @@ function nextOccurrence(t) {
 // ---------- new item ----------
 function renderNew() {
   var p = $('newp'); if (!N) { p.innerHTML = ''; return; }
-  var sel = N.type === 'appt' ? N.many : [N.who];
+  var sel = N.many;
   var who = people().map(function (x) { return '<button data-nw="' + esc(x) + '" class="' + (sel.indexOf(x) > -1 ? 'on' : '') + '">' + esc(x) + '</button>'; }).join('');
   p.innerHTML = '<div class="hd"><b>New</b><button class="cx" data-ncx="1">Cancel</button></div>' +
     '<div class="typ"><button data-ny="task" class="' + (N.type === 'task' ? 'on' : '') + '">Task</button><button data-ny="appt" class="' + (N.type === 'appt' ? 'on' : '') + '">Appointment</button></div>' +
@@ -198,7 +242,7 @@ function renderNew() {
     '<div class="dt"><label class="fld"><small>Date</small><b>' + short(N.date) + '</b><input type="date" id="nd" value="' + N.date + '"></label>' +
     (N.type === 'appt' ? '<label class="fld"><small>Time</small><b>' + (N.time || '—') + '</b><input type="time" id="ntm" step="300" value="' + N.time + '"></label>' : '') +
     '<button class="nod" data-nnd="1">Backlog</button></div>' +
-    '<div class="eo"><span>' + (N.type === 'appt' ? 'Who (one or more)' : 'For') + '</span>' + who + '</div>' +
+    '<div class="eo"><span>Who</span>' + who + '</div>' +
     '<div class="eb"><span></span><button class="go" data-nadd="1">Add</button></div>';
 }
 function openNew() { N = { type: 'task', t: '', date: S.today, time: '', who: S.who, many: [S.who] }; document.body.classList.add('adding'); renderNew(); setTimeout(function () { var f = $('nt'); if (f) f.focus(); }, 50); }
@@ -206,24 +250,37 @@ function closeNew() { N = null; document.body.classList.remove('adding'); render
 function keepN() { var f = $('nt'); if (f) N.t = f.value; }
 function addNew() {
   keepN(); if (!N.t.trim()) { $('nt').focus(); return; }
-  var name = N.t.trim(), ch = [], list = N.type === 'appt' ? N.many : [N.who];
+  var name = N.t.trim(), ch = [], list = N.many;
   if (N.type === 'appt') {
     list.forEach(function (p) {
       var oth = list.filter(function (q) { return q !== p; });
       ch.push({ model: 'calendar.event', row: { id: newId('event'), name: name, start_date: N.date, x_time: N.time || '', user_id: p, 'partner_id/id': '', description: oth.length ? 'with ' + oth.join(', ') : '' } });
     });
   } else {
-    ch.push({ model: 'project.task', row: { id: newId('task'), name: name, user_id: N.who, 'partner_id/id': '', 'x_sale_order_id/id': '', date_deadline: '', x_planned_date: N.date, x_time: '', stage: 'To do', priority: '', x_recurrence: '', tag_ids: '', description: '', 'project_id/id': '' } });
+    list.forEach(function (p) { ch.push({ model: 'project.task', row: { id: newId('task'), name: name, user_id: p, 'partner_id/id': '', 'x_sale_order_id/id': '', date_deadline: '', x_planned_date: N.date, x_time: '', stage: 'To do', priority: '', x_recurrence: '', tag_ids: '', description: '', 'project_id/id': '' } }); });
   }
   var key = !N.date ? 'backlog' : N.date, w = list.indexOf(S.who) > -1 ? S.who : list[0];
   closeNew(); S.who = w; S.openSet = {}; S.openSet[windowDays().some(function (d) { return d.key === key; }) ? key : 'backlog'] = 1;
   save(ch, 'Added');
 }
 
+// Close the phone keyboard: after Enter, and when tapping anywhere outside a text field.
+function hideKeyboard() { var a = document.activeElement; if (a && a.blur && /INPUT|TEXTAREA/.test(a.tagName)) a.blur(); }
+document.addEventListener('touchstart', function (e) { if (!e.target.closest('input,textarea,label.fld,button')) hideKeyboard(); }, { passive: true });
+
+// Add a task straight on a day: for the person shown, on that day (Backlog = no date).
+function quickAdd(inp) {
+  var name = inp.value.trim(); if (!name) return;
+  var key = inp.dataset.add, d = key === 'backlog' ? '' : key;
+  save([{ model: 'project.task', row: { id: newId('task'), name: name, user_id: S.who, 'partner_id/id': '', 'x_sale_order_id/id': '', date_deadline: '', x_planned_date: d, x_time: '', stage: 'To do', priority: '', x_recurrence: '', tag_ids: '', description: '', 'project_id/id': '' } }], 'Added');
+  hideKeyboard();
+}
+
 // ---------- events ----------
 document.addEventListener('click', function (e) {
   var b = e.target.closest('button,#dim');
   if (!b) return;
+  setTimeout(hideKeyboard, 0);
   if (b.id === 'dim') { document.body.classList.remove('picking', 'menuing'); if (N) closeNew(); return; }
   if (b.id === 'who') { document.body.classList.toggle('picking'); return; }
   if (b.id === 'menub') { document.body.classList.toggle('menuing'); return; }
@@ -233,13 +290,19 @@ document.addEventListener('click', function (e) {
   if (N) {
     if (b.dataset.ncx) { closeNew(); return; }
     if (b.dataset.ny) { keepN(); N.type = b.dataset.ny; renderNew(); return; }
-    if (b.dataset.nw) { keepN(); var x = b.dataset.nw; if (N.type === 'appt') { var i = N.many.indexOf(x); if (i > -1) { if (N.many.length > 1) N.many.splice(i, 1); } else N.many.push(x); } else N.who = x; renderNew(); return; }
+    if (b.dataset.nw) { keepN(); var x = b.dataset.nw; var i = N.many.indexOf(x); if (i > -1) { if (N.many.length > 1) N.many.splice(i, 1); } else N.many.push(x); renderNew(); return; }
     if (b.dataset.nnd) { keepN(); N.date = ''; renderNew(); return; }
     if (b.dataset.nadd) { addNew(); return; }
     return;
   }
   if (b.dataset.day) {
-    var k = b.dataset.day, was = !!S.openSet[k]; S.openSet = {}; if (!was) S.openSet[k] = 1; S.edit = null; render(); return;
+    var k = b.dataset.day, was = !!S.openSet[k]; S.openSet = {}; if (!was) S.openSet[k] = 1; S.edit = null; S.qa = null; render(); return;
+  }
+  if (b.dataset.qa) { if (S.edit) finishEdit(); S.qa = { key: b.dataset.qa, t: '', time: '', many: [S.who] }; render(); setTimeout(function () { var f = $('qat'); if (f) f.focus(); }, 30); return; }
+  if (S.qa) {
+    if (b.dataset.qw) { keepQ(); var q = b.dataset.qw, qi = S.qa.many.indexOf(q); if (qi > -1) { if (S.qa.many.length > 1) S.qa.many.splice(qi, 1); } else S.qa.many.push(q); render(); return; }
+    if (b.dataset.qcx) { S.qa = null; render(); return; }
+    if (b.dataset.qadd) { qaAdd(); return; }
   }
   if (b.dataset.tick) {
     var t = clone(findRow('project.task', b.dataset.tick)), ch = [];
@@ -250,6 +313,7 @@ document.addEventListener('click', function (e) {
   }
   if (b.dataset.ed) { if (S.edit && S.edit.id !== b.dataset.ed) finishEdit(); S.edit = { id: b.dataset.ed, model: b.dataset.m, focus: true }; render(); return; }
   if (S.edit) {
+    if (b.dataset.who) { keepEdit(); var sp = b.dataset.who, si = S.edit.who.indexOf(sp); if (si > -1) { if (S.edit.who.length > 1) S.edit.who.splice(si, 1); } else S.edit.who.push(sp); render(); return; }
     if (b.dataset.give) { keepEdit(); S.edit.give = S.edit.give === b.dataset.give ? '' : b.dataset.give; render(); return; }
     if (b.dataset.bl) { keepEdit(); S.edit.date = ''; render(); return; }
     if (b.dataset.done) { finishEdit(); return; }
@@ -268,6 +332,7 @@ function pickVal(e) {
   else if (N && id === 'ntm') N.time = v;
   else if (S.edit && id === 'edd') S.edit.date = v;
   else if (S.edit && id === 'edtime') S.edit.time = v;
+  else if (S.qa && id === 'qatm') S.qa.time = v;
   else return false;
   if (lab) lab.textContent = /date/.test(e.target.type) ? short(v) : (v || '\u2014');
   return true;
@@ -276,7 +341,10 @@ document.addEventListener('input', pickVal);
 document.addEventListener('change', pickVal);
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter') return;
+  setTimeout(hideKeyboard, 0);
   if (N && e.target.id === 'nt') { e.preventDefault(); addNew(); }
+  else if (e.target.dataset && e.target.dataset.add !== undefined) { e.preventDefault(); quickAdd(e.target); }
+  else if (S.qa && e.target.id === 'qat') { e.preventDefault(); qaAdd(); }
   else if (S.edit && (e.target.id === 'edt' || e.target.id === 'ede')) { e.preventDefault(); finishEdit(); }
 });
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && S.user && !N && !S.edit) refresh(); });
@@ -297,7 +365,7 @@ function start() {
   syncing(true);
   post({ a: 'boot', k: S.k, s: S.token }).then(function (j) {
     S.user = j.boot.user; S.token = j.boot.token || ''; if (!S.who) S.who = S.user.name;
-    $('uname').textContent = 'Signed in as ' + S.user.name + ' \u00b7 v3';
+    $('uname').textContent = 'Signed in as ' + S.user.name + ' \u00b7 v4';
     return rpc('load');
   }).then(function (res) { syncing(false); apply(res); })
     .catch(function (e) {
